@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -352,6 +352,9 @@ export default function CfiScheduleManager() {
   const [drawerReturn, setDrawerReturn] = useState<DrawerMode>(null);
   const promptedReview = useRef("");
   const [detailEntry, setDetailEntry] = useState<ScheduleEntry | null>(null);
+  const [lessonMenu, setLessonMenu] = useState<{ entryId: string; range: string; layout: string } | null>(null);
+  const lessonMenuId = useId();
+  const lessonMenuRowRef = useRef<HTMLDivElement>(null);
   const entries = useMemo(
     () => applyScheduleOperations(publishedEntries, operations),
     [publishedEntries, operations],
@@ -522,9 +525,20 @@ export default function CfiScheduleManager() {
   const rangeContext = `${activeCfiId}:${rangeStartKey}:${rangeDays}`;
   rangeContextRef.current = rangeContext;
   const weekReady = loadedContext === rangeContext;
-  const detailBriefHref = detailEntry && weekReady
-    ? flightBriefHref(detailEntry, publishedById.get(detailEntry.id), activeCfiId)
-    : null;
+  const openLessonMenuId = weekReady && !saving && lessonMenu?.range === rangeContext &&
+    lessonMenu.layout === layout ? lessonMenu.entryId : null;
+
+  useEffect(() => {
+    if (!openLessonMenuId || drawer) return;
+    lessonMenuRowRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !lessonMenuRowRef.current?.contains(event.target)) {
+        setLessonMenu(null);
+      }
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [drawer, openLessonMenuId]);
   const activeCfiName = isCfiView
     ? "My instructor schedule"
     : (studentViews.find((item) => item.cfi_user_id === viewKey)?.cfi_name ??
@@ -3188,12 +3202,24 @@ export default function CfiScheduleManager() {
                     const briefHref = weekReady && !saving
                       ? flightBriefHref(entry, publishedById.get(entry.id), activeCfiId)
                       : null;
-                    const entryControl = (isCfiView && canManageEntry) || entry.is_own ? (
+                    const menuOpen = Boolean(briefHref && openLessonMenuId === entry.id);
+                    const openDetail = () => {
+                      if (isCfiView && entry.entry_type === "lesson" && entry.can_edit !== false) {
+                        openEditLesson(entry);
+                      } else {
+                        setDetailEntry(entry);
+                        setDrawer("details");
+                      }
+                    };
+                    const entryControl = briefHref || (isCfiView && canManageEntry) || entry.is_own ? (
                       <button
                         type="button"
                         className={className}
                         data-schedule-entry-id={entry.id}
                         disabled={!weekReady || saving}
+                        aria-haspopup={briefHref ? "menu" : undefined}
+                        aria-expanded={briefHref ? menuOpen && !drawer : undefined}
+                        aria-controls={menuOpen ? lessonMenuId : undefined}
                         draggable={canDragEntry && !saving}
                         data-drop-label={
                           dropMode
@@ -3214,6 +3240,7 @@ export default function CfiScheduleManager() {
                             event.preventDefault();
                             return;
                           }
+                          setLessonMenu(null);
                           dragSourceId.current = entry.id;
                           lessonDragCancelled.current = false;
                           suppressEntryClick.current = true;
@@ -3301,17 +3328,10 @@ export default function CfiScheduleManager() {
                             suppressEntryClick.current = false;
                             return;
                           }
-                          if (!isCfiView) {
-                            setDetailEntry(entry);
-                            setDrawer("details");
-                          } else if (
-                            entry.entry_type === "lesson" &&
-                            entry.can_edit !== false
-                          )
-                            openEditLesson(entry);
-                          else if (entry.entry_type === "lesson") {
-                            setDetailEntry(entry);
-                            setDrawer("details");
+                          if (briefHref) {
+                            setLessonMenu(menuOpen ? null : { entryId: entry.id, range: rangeContext, layout });
+                          } else if (!isCfiView || entry.entry_type === "lesson") {
+                            openDetail();
                           } else if (entry.unavailable_kind === "instructor")
                             openTeachingDrawer();
                           else {
@@ -3330,20 +3350,41 @@ export default function CfiScheduleManager() {
                       </div>
                     );
                     return (
-                      <div key={entry.id} className={styles.entryRow}>
+                      <div key={entry.id} className={styles.entryRow} ref={menuOpen ? lessonMenuRowRef : undefined}>
                         {entryControl}
-                        {briefHref ? (
-                          <Link
-                            className={styles.briefLink}
-                            href={briefHref}
-                            target="_blank"
-                            rel="noopener"
-                            prefetch={false}
-                            aria-label={`Brief for ${entry.student_name || "lesson"} at ${formatTime(entry.start_at)} (opens in a new tab)`}
-                            draggable={false}
+                        {menuOpen && briefHref ? (
+                          <div
+                            id={lessonMenuId}
+                            role="menu"
+                            aria-label="Lesson actions"
+                            aria-orientation="horizontal"
+                            className={styles.lessonMenu}
+                            hidden={Boolean(drawer)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape" || event.key === "Tab") {
+                                if (event.key === "Escape") {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                }
+                                lessonMenuRowRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                                setLessonMenu(null);
+                              } else if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+                                event.preventDefault();
+                                const items = event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]');
+                                const index = event.key === "Home" ? 0 : event.key === "End" ? 1 : event.target === items[0] ? 1 : 0;
+                                items[index]?.focus();
+                              }
+                            }}
                           >
-                            <span>Brief</span>
-                          </Link>
+                            <Link href={briefHref} target="_blank" rel="noopener" prefetch={false}
+                              role="menuitem" aria-label="Brief (opens in a new tab)" draggable={false}
+                              onClick={() => {
+                                lessonMenuRowRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                                setLessonMenu(null);
+                              }}
+                            >Brief</Link>
+                            <button type="button" role="menuitem" onClick={openDetail}>Detail</button>
+                          </div>
                         ) : null}
                       </div>
                     );
@@ -3726,17 +3767,6 @@ export default function CfiScheduleManager() {
                   ? ` · ${detailEntry.aircraft_status.replace("_", " ")}`
                   : " · Available"}
               </p>
-            ) : null}
-            {detailBriefHref ? (
-              <Link
-                className={styles.briefLink}
-                target="_blank"
-                rel="noopener"
-                aria-label="Brief (opens in a new tab)"
-                href={detailBriefHref}
-              >
-                <span>Brief</span>
-              </Link>
             ) : null}
             {detailEntry.training_course_modules?.length ? (
               <section className="border-t border-slate-200 pt-3">
