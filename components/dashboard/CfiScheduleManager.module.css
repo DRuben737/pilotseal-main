@@ -82,6 +82,30 @@
 .today .dayHeading span { color: var(--schedule-blue); font-weight: 600; }
 .today .dayHeading strong { color: var(--schedule-blue); }
 .dayEntries { display: grid; gap: 6px; min-height: 52px; }
+.entryRow { min-width: 0; display: grid; }
+.briefLink {
+  display: inline-grid;
+  place-items: center;
+  justify-self: end;
+  min-height: var(--ps-touch-target);
+  min-width: var(--ps-touch-target);
+  color: var(--ps-ink);
+  text-decoration: none;
+}
+.briefLink > span {
+  padding: var(--ps-space-50) var(--ps-space-75);
+  border: 1px solid var(--ps-line);
+  border-radius: var(--ps-radius-sm);
+  corner-shape: squircle;
+  background: var(--ps-surface-3);
+  font-size: var(--ps-text-xs);
+  line-height: 1.25;
+  font-weight: 600;
+}
+.briefLink:hover > span { background: var(--ps-surface-2); }
+.briefLink:active > span { transform: scale(0.98); }
+.briefLink:focus-visible { outline: none; }
+.briefLink:focus-visible > span { box-shadow: var(--ps-focus-ring-compact); }
 .dayDropTarget .dayEntries { outline: 2px solid rgba(0,102,204,.45); outline-offset: 2px; background: rgba(0,102,204,.035); }
 .entry { position: relative; display: block; width: 100%; border: 0; border-left: 2px solid var(--schedule-blue); border-radius: 0; background: #f5f9ff; padding: 9px 10px; text-align: left; color: var(--schedule-ink); font: inherit; font-size: 13px; line-height: 1.5; cursor: pointer; overflow-wrap: anywhere; }
 .entry strong { font-weight: 600; }
@@ -109,7 +133,8 @@
 .agenda .dayEntries { gap: 0; min-height: 0; }
 .agenda .entry { border-left-width: 3px; background: transparent; padding: 6px 9px; }
 .agenda .busy { color: var(--schedule-muted); }
-.agenda .entry + .entry { border-top: 1px solid #eef1f4; }
+.agenda .entryRow + .entryRow { border-top: 1px solid var(--ps-line); }
+.agenda .entryRow:has(.briefLink) { grid-template-columns: minmax(0, 1fr) auto; }
 @media (min-width: 1024px) {
   .agenda .day { grid-template-columns: 116px minmax(0,1fr); gap: 14px; padding: 7px 0; }
   .agenda .dayHeader { align-items: center; min-height: 38px; padding-right: 10px; border-right: 1px solid var(--schedule-line); }

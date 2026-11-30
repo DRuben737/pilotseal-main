@@ -218,6 +218,32 @@ function formatTime(input: string) {
   }).format(new Date(input));
 }
 
+function flightBriefHref(
+  entry: ScheduleEntry,
+  published: ScheduleEntry | undefined,
+  scheduleView: string,
+) {
+  if (
+    !scheduleView ||
+    entry.entry_type !== "lesson" ||
+    entry.status !== "scheduled" ||
+    (entry.lesson_kind !== "flight" && entry.lesson_kind !== "solo") ||
+    published?.status !== "scheduled" ||
+    published.start_at !== entry.start_at ||
+    published.end_at !== entry.end_at ||
+    published.student_user_id !== entry.student_user_id ||
+    published.assigned_instructor_user_id !== entry.assigned_instructor_user_id ||
+    published.aircraft_id !== entry.aircraft_id ||
+    published.lesson_kind !== entry.lesson_kind
+  ) return null;
+
+  return `/tools/flight-brief?${new URLSearchParams({
+    scheduleEntry: entry.id,
+    scheduleView,
+    scheduleDate: localDateKey(new Date(entry.start_at)),
+  })}`;
+}
+
 function getErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === "object" && "message" in error)
     return String(error.message);
@@ -291,6 +317,10 @@ export default function CfiScheduleManager() {
   >([]);
   const [viewKey, setViewKey] = useState("cfi");
   const [publishedEntries, setEntries] = useState<ScheduleEntry[]>([]);
+  const publishedById = useMemo(
+    () => new Map(publishedEntries.map((entry) => [entry.id, entry])),
+    [publishedEntries],
+  );
   const [operations, setOperations] = useState<ScheduleOperation[]>([]);
   const [operationBatchSizes, setOperationBatchSizes] = useState<number[]>([]);
   const [revision, setRevision] = useState("0");
@@ -492,6 +522,9 @@ export default function CfiScheduleManager() {
   const rangeContext = `${activeCfiId}:${rangeStartKey}:${rangeDays}`;
   rangeContextRef.current = rangeContext;
   const weekReady = loadedContext === rangeContext;
+  const detailBriefHref = detailEntry && weekReady
+    ? flightBriefHref(detailEntry, publishedById.get(detailEntry.id), activeCfiId)
+    : null;
   const activeCfiName = isCfiView
     ? "My instructor schedule"
     : (studentViews.find((item) => item.cfi_user_id === viewKey)?.cfi_name ??
@@ -3152,9 +3185,11 @@ export default function CfiScheduleManager() {
                       entry.can_edit !== false;
                     const canManageEntry =
                       entry.entry_type === "lesson" || entry.is_own;
-                    return (isCfiView && canManageEntry) || entry.is_own ? (
+                    const briefHref = weekReady && !saving
+                      ? flightBriefHref(entry, publishedById.get(entry.id), activeCfiId)
+                      : null;
+                    const entryControl = (isCfiView && canManageEntry) || entry.is_own ? (
                       <button
-                        key={entry.id}
                         type="button"
                         className={className}
                         data-schedule-entry-id={entry.id}
@@ -3290,8 +3325,26 @@ export default function CfiScheduleManager() {
                         {content}
                       </button>
                     ) : (
-                      <div key={entry.id} className={className}>
+                      <div className={className}>
                         {content}
+                      </div>
+                    );
+                    return (
+                      <div key={entry.id} className={styles.entryRow}>
+                        {entryControl}
+                        {briefHref ? (
+                          <Link
+                            className={styles.briefLink}
+                            href={briefHref}
+                            target="_blank"
+                            rel="noopener"
+                            prefetch={false}
+                            aria-label={`Brief for ${entry.student_name || "lesson"} at ${formatTime(entry.start_at)} (opens in a new tab)`}
+                            draggable={false}
+                          >
+                            <span>Brief</span>
+                          </Link>
+                        ) : null}
                       </div>
                     );
                   })
@@ -3674,32 +3727,15 @@ export default function CfiScheduleManager() {
                   : " · Available"}
               </p>
             ) : null}
-            {detailEntry.entry_type === "lesson" &&
-            detailEntry.status === "scheduled" &&
-            publishedEntries.some((entry) =>
-              entry.id === detailEntry.id &&
-              entry.status === "scheduled" &&
-              entry.start_at === detailEntry.start_at &&
-              entry.end_at === detailEntry.end_at &&
-              entry.student_user_id === detailEntry.student_user_id &&
-              entry.assigned_instructor_user_id === detailEntry.assigned_instructor_user_id &&
-              entry.aircraft_id === detailEntry.aircraft_id &&
-              entry.lesson_kind === detailEntry.lesson_kind
-            ) &&
-            (detailEntry.lesson_kind === "flight" ||
-              detailEntry.lesson_kind === "solo") ? (
+            {detailBriefHref ? (
               <Link
-                className="primary-button inline-flex"
+                className={styles.briefLink}
                 target="_blank"
                 rel="noopener"
-                aria-label="Prepare flight brief (opens in a new tab)"
-                href={`/tools/flight-brief?${new URLSearchParams({
-                  scheduleEntry: detailEntry.id,
-                  scheduleView: activeCfiId,
-                  scheduleDate: localDateKey(new Date(detailEntry.start_at)),
-                }).toString()}`}
+                aria-label="Brief (opens in a new tab)"
+                href={detailBriefHref}
               >
-                Prepare flight brief
+                <span>Brief</span>
               </Link>
             ) : null}
             {detailEntry.training_course_modules?.length ? (
