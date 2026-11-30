@@ -3674,6 +3674,34 @@ export default function CfiScheduleManager() {
                   : " · Available"}
               </p>
             ) : null}
+            {detailEntry.entry_type === "lesson" &&
+            detailEntry.status === "scheduled" &&
+            publishedEntries.some((entry) =>
+              entry.id === detailEntry.id &&
+              entry.status === "scheduled" &&
+              entry.start_at === detailEntry.start_at &&
+              entry.end_at === detailEntry.end_at &&
+              entry.student_user_id === detailEntry.student_user_id &&
+              entry.assigned_instructor_user_id === detailEntry.assigned_instructor_user_id &&
+              entry.aircraft_id === detailEntry.aircraft_id &&
+              entry.lesson_kind === detailEntry.lesson_kind
+            ) &&
+            (detailEntry.lesson_kind === "flight" ||
+              detailEntry.lesson_kind === "solo") ? (
+              <Link
+                className="primary-button inline-flex"
+                target="_blank"
+                rel="noopener"
+                aria-label="Prepare flight brief (opens in a new tab)"
+                href={`/tools/flight-brief?${new URLSearchParams({
+                  scheduleEntry: detailEntry.id,
+                  scheduleView: activeCfiId,
+                  scheduleDate: localDateKey(new Date(detailEntry.start_at)),
+                }).toString()}`}
+              >
+                Prepare flight brief
+              </Link>
+            ) : null}
             {detailEntry.training_course_modules?.length ? (
               <section className="border-t border-slate-200 pt-3">
                 <h3 className="mb-2 text-sm font-semibold text-slate-950">

@@ -5,13 +5,14 @@ import { useAuthSession } from "@/components/auth/AuthSessionProvider";
 import { UsDateInput } from "@/components/forms/UsDateInput";
 import { formatUsDate } from "@/lib/date-format";
 import { useOrganization } from "@/components/organizations/OrganizationProvider";
-import { fetchSavedPeople } from "@/lib/saved-people";
+import { createSavedPerson, fetchSavedPeople } from "@/lib/saved-people";
 import { fetchPersonCertificates } from "@/lib/person-certificates";
 import { fetchCurrentProfile } from "@/lib/profile";
 import { fetchMyStudentCandidates } from "@/lib/student-candidates";
+import { addCalendarDays, fetchScheduleAccess, fetchScheduleEditorSnapshot, localDateKey, minutesToTime } from "@/lib/cfi-schedule";
+import { fetchScheduleEligibility } from "@/lib/dashboard-preferences";
 import { filterVisibleAircraft, isAircraftVisible } from "@/lib/aircraft-availability";
-import { getSupabaseClient } from "@/lib/supabase";
-import { useToolState } from "@/stores/toolState";
+import { DEFAULT_BRIEF, useToolState } from "@/stores/toolState";
 import {
   fetchActiveOrganizationAircraft,
   fetchMyAircraft,
@@ -98,6 +99,17 @@ function getUniqueSavedPeopleByName(options) {
     seen.add(key);
     return true;
   });
+}
+
+function scheduleStudentAccountId(access) {
+  return access.account_user_id ?? (access.storage_kind === "person" ? null : access.student_user_id);
+}
+
+function matchesScheduleStudent(person, access) {
+  return Boolean(
+    (person.saved_person_id && person.saved_person_id === access.saved_person_id) ||
+    (person.student_user_id && person.student_user_id === scheduleStudentAccountId(access))
+  );
 }
 
 function normalizeTailNumber(value) {
@@ -827,7 +839,8 @@ async function postJson(url, body, signal) {
 
 /** ------------------ Component ------------------ */
 export default function FlightBrief() {
-  const { session } = useAuthSession();
+  const { session, loading: authLoading } = useAuthSession();
+  const userId = session?.user?.id;
   const { activeOrganization } = useOrganization();
   const { brief, setBrief, briefWb, briefSelectedAircraft } = useToolState();
   const [aiRiskResult, setAiRiskResult] = useState(null);
@@ -987,6 +1000,63 @@ export default function FlightBrief() {
   const [recordStatus, setRecordStatus] = useState("");
   const [customInspections, setCustomInspections] = useState([]);
   const loadedDraftIdRef = useRef("");
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const entryId = params.get("scheduleEntry");
+    if (!entryId || params.has("briefId")) return;
+    setScheduleLoading(true);
+    if (authLoading) return;
+    const viewId = params.get("scheduleView") ?? "";
+    const dateKey = params.get("scheduleDate") ?? "";
+    const start = new Date(`${dateKey}T00:00:00`);
+    const isUuid = (value) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+    let cancelled = false;
+
+    async function loadScheduledFlight() {
+      try {
+        if (!userId) throw new Error("Sign in, then open the flight brief from Schedule again.");
+        if (!isUuid(entryId) || !isUuid(viewId) || localDateKey(start) !== dateKey) {
+          throw new Error("Open this flight brief from Schedule again.");
+        }
+        const { entries } = await fetchScheduleEditorSnapshot(
+          start, addCalendarDays(start, 1), viewId === userId ? undefined : viewId
+        );
+        const lesson = entries.find((entry) => entry.id === entryId);
+        if (lesson?.entry_type !== "lesson" || lesson.status !== "scheduled" ||
+          !["flight", "solo"].includes(lesson.lesson_kind)) {
+          throw new Error("This flight is no longer available. Open the current lesson from Schedule.");
+        }
+        if (cancelled) return;
+        const departureTime = new Date(lesson.start_at);
+        const arrivalTime = new Date(lesson.end_at);
+        const localTime = (time) => minutesToTime(time.getHours() * 60 + time.getMinutes());
+        const solo = lesson.lesson_kind === "solo";
+        setBrief({
+          ...DEFAULT_BRIEF,
+          flightNature: solo ? "solo" : "dual_training",
+          studentName: lesson.student_name ?? "",
+          scheduledPilotId: lesson.student_user_id ?? "",
+          instructorName: solo ? "" : lesson.assigned_instructor_name ?? "",
+          flightRules: "",
+          flightDate: localDateKey(departureTime),
+          etd: localTime(departureTime),
+          eta: localTime(arrivalTime),
+          aircraftId: lesson.aircraft_tail_number ?? "",
+        });
+        setRecordStatus("");
+      } catch (error) {
+        if (!cancelled) setRecordStatus(
+          error instanceof Error ? error.message : "Could not load this flight. Open it from Schedule again."
+        );
+      } finally {
+        if (!cancelled) setScheduleLoading(false);
+      }
+    }
+    void loadScheduledFlight();
+    return () => { cancelled = true; };
+  }, [authLoading, userId, setBrief]);
 
   useEffect(() => {
     if (!session?.user?.id || loadedDraftIdRef.current || typeof window === "undefined") return;
@@ -1215,6 +1285,10 @@ export default function FlightBrief() {
   const topRef = useRef(null);
   const [savedPilotOptions, setSavedPilotOptions] = React.useState([]);
   const [savedInstructorOptions, setSavedInstructorOptions] = React.useState([]);
+  const [savedInstructorsReady, setSavedInstructorsReady] = useState(false);
+  const [canInstruct, setCanInstruct] = useState(false);
+  const [instructorSaving, setInstructorSaving] = useState(false);
+  const [instructorSaveStatus, setInstructorSaveStatus] = useState("");
   const [aircraftOptions, setAircraftOptions] = React.useState([]);
   const [unavailableAircraft, setUnavailableAircraft] = React.useState([]);
   const [mobileEditingField, setMobileEditingField] = React.useState(null);
@@ -1279,7 +1353,7 @@ export default function FlightBrief() {
 
   useEffect(() => {
     let cancelled = false;
-    const supabase = getSupabaseClient();
+    setSavedInstructorsReady(false);
 
     function applyAircraftOptions(shared, mine) {
       setUnavailableAircraft([...shared, ...mine].filter((aircraft) => !isAircraftVisible(aircraft)));
@@ -1288,11 +1362,7 @@ export default function FlightBrief() {
 
     async function loadSavedPeopleOptions() {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-
-        if (!session?.user?.id) {
+        if (!userId) {
           const sharedAircraft = await fetchSharedAircraft().catch(() => []);
           if (!cancelled) {
             setSavedPilotOptions([]);
@@ -1302,23 +1372,24 @@ export default function FlightBrief() {
           return;
         }
 
-        const [people, profile, certificates, studentCandidates, sharedAircraft, organizationAircraft, myAircraft] = await Promise.all([
-          fetchSavedPeople(session.user.id),
-          fetchCurrentProfile(session.user.id),
-          fetchPersonCertificates(session.user.id).catch(() => []),
+        const [people, profile, certificates, studentCandidates, scheduleAccess, eligibility, sharedAircraft, organizationAircraft, myAircraft] = await Promise.all([
+          fetchSavedPeople(userId),
+          fetchCurrentProfile(userId).catch(() => null),
+          fetchPersonCertificates(userId).catch(() => []),
           fetchMyStudentCandidates().catch(() => []),
+          fetchScheduleAccess().catch(() => []),
+          fetchScheduleEligibility().catch(() => null),
           fetchSharedAircraft().catch(() => []),
           fetchActiveOrganizationAircraft().catch(() => []),
-          fetchMyAircraft(session.user.id).catch(() => []),
+          fetchMyAircraft(userId).catch(() => []),
         ]);
         const peopleById = new Map(people.map((person) => [person.id, person]));
         const selfPersonId = profile?.self_person_id || "";
         const savedInstructorPeople = people
-          .filter((person) => person.role === "cfi" || person.id === selfPersonId);
+          .filter((person) => person.role === "cfi");
         const certificateInstructors = certificates
           .filter((certificate) => (
-            certificate.certificate_type === "flight_instructor" ||
-            certificate.certificate_type === "ground_instructor"
+            certificate.certificate_type === "flight_instructor"
           ))
           .map((certificate) => {
             const person = peopleById.get(certificate.person_id);
@@ -1334,8 +1405,13 @@ export default function FlightBrief() {
           .filter(Boolean);
 
         if (!cancelled) {
+          const activeStudents = scheduleAccess.filter((access) =>
+            access.caller_role === "cfi" && access.cfi_user_id === userId && access.access_enabled
+          );
           const studentOptions = studentCandidates
-            .filter((candidate) => candidate.endorsement_ready && candidate.formal_name)
+            .filter((candidate) => candidate.identity_status === "self" ||
+              activeStudents.some((access) => matchesScheduleStudent(candidate, access)))
+            .filter((candidate) => candidate.formal_name)
             .map((candidate) => ({
               id: candidate.identity_key,
               identity_key: candidate.identity_key,
@@ -1347,15 +1423,33 @@ export default function FlightBrief() {
               cert_number: candidate.effective_certificate_number || "",
               organizations: candidate.organizations,
               identity_status: candidate.identity_status,
+              schedule_student_ids: scheduleAccess.filter((access) =>
+                (candidate.identity_status === "self" && access.caller_role === "student" && access.access_enabled) ||
+                (activeStudents.includes(access) && matchesScheduleStudent(candidate, access))
+              ).map((access) => access.student_user_id),
               source: "student_candidate",
             }));
+          for (const access of activeStudents) {
+            if (studentOptions.some((person) => matchesScheduleStudent(person, access))) continue;
+            studentOptions.push({
+              id: `schedule:${access.student_user_id}`,
+              saved_person_id: access.saved_person_id || null,
+              student_user_id: scheduleStudentAccountId(access),
+              schedule_student_ids: [access.student_user_id],
+              display_name: access.student_name,
+            });
+          }
           const instructorOptions = getUniqueSavedPeopleByName([
             ...savedInstructorPeople,
-            ...certificateInstructors,
+            ...certificateInstructors.filter((person) => person.role === "cfi" || person.id === selfPersonId),
+            ...scheduleAccess.filter((access) => access.caller_role === "student" && access.access_enabled)
+              .map((access) => ({ id: `schedule:${access.cfi_user_id}`, display_name: access.cfi_name })),
           ]);
 
           setSavedPilotOptions(studentOptions);
+          setCanInstruct(Boolean(eligibility?.can_instruct || activeStudents.length));
           setSavedInstructorOptions(instructorOptions);
+          setSavedInstructorsReady(true);
           applyAircraftOptions([...sharedAircraft, ...organizationAircraft], myAircraft);
         }
       } catch {
@@ -1363,6 +1457,7 @@ export default function FlightBrief() {
         if (!cancelled) {
           setSavedPilotOptions([]);
           setSavedInstructorOptions([]);
+          setSavedInstructorsReady(false);
           applyAircraftOptions(sharedAircraft, []);
         }
       }
@@ -1375,7 +1470,7 @@ export default function FlightBrief() {
       cancelled = true;
       window.removeEventListener("focus", loadSavedPeopleOptions);
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!selectedStudentId) {
@@ -1399,23 +1494,50 @@ export default function FlightBrief() {
     }
   }, [savedInstructorOptions, selectedInstructorId, setInstructorName]);
 
+  const pilotSuggestions = useMemo(() => savedPilotOptions.filter((person) =>
+    !(canInstruct && flightNature === "dual_training" && person.identity_status === "self")
+  ), [savedPilotOptions, canInstruct, flightNature]);
   const handleStudentNameChange = useCallback((value) => {
-    const selected = matchSavedPersonByName(savedPilotOptions, value);
+    const matches = pilotSuggestions.filter((person) =>
+      person.display_name?.trim().toLowerCase() === value.trim().toLowerCase()
+    );
+    const selected = matches.length === 1 ? matches[0] : null;
+    setBriefField("scheduledPilotId", "");
     setStudentName(value);
     setSelectedStudentId(selected?.id ?? "");
-  }, [savedPilotOptions, setSelectedStudentId, setStudentName]);
+  }, [pilotSuggestions, setBriefField, setSelectedStudentId, setStudentName]);
 
   const handleInstructorNameChange = useCallback((value) => {
     const selected = matchSavedPersonByName(savedInstructorOptions, value);
     setInstructorName(value);
     setSelectedInstructorId(selected?.id ?? "");
+    setInstructorSaveStatus("");
   }, [savedInstructorOptions, setInstructorName, setSelectedInstructorId]);
 
-  const savedPilotNameOptions = useMemo(() => getUniqueSavedPeopleByName(savedPilotOptions), [savedPilotOptions]);
+  const savedPilotNameOptions = useMemo(() => getUniqueSavedPeopleByName(pilotSuggestions), [pilotSuggestions]);
   const savedInstructorNameOptions = useMemo(
     () => getUniqueSavedPeopleByName(savedInstructorOptions),
     [savedInstructorOptions]
   );
+  const canSaveInstructor = userId && savedInstructorsReady && instructorName.trim() &&
+    !matchSavedPersonByName(savedInstructorOptions, instructorName);
+
+  async function saveBriefInstructor() {
+    if (!canSaveInstructor || instructorSaving) return;
+    setInstructorSaving(true);
+    setInstructorSaveStatus("");
+    try {
+      const person = await createSavedPerson({
+        userId, role: "cfi", display_name: instructorName.trim(),
+      });
+      setSavedInstructorOptions((current) => getUniqueSavedPeopleByName([...current, person]));
+      setInstructorSaveStatus("Instructor saved.");
+    } catch {
+      setInstructorSaveStatus("Could not save this instructor. Try again.");
+    } finally {
+      setInstructorSaving(false);
+    }
+  }
   useEffect(() => {
     if (matchAircraftByTail(unavailableAircraft, aircraftId)) {
       setBrief((current) => ({ ...current, aircraftId: "", mxDue: "", mxNow: "" }));
@@ -1428,12 +1550,16 @@ export default function FlightBrief() {
     [aircraftId, aircraftOptions]
   );
   const selectedSavedStudent = useMemo(
-    () => savedPilotOptions.find((person) => person.id === selectedStudentId) ?? null,
-    [savedPilotOptions, selectedStudentId]
+    () => savedPilotOptions.find((person) => person.id === selectedStudentId) ??
+      (brief.scheduledPilotId ? savedPilotOptions.find((person) =>
+        person.schedule_student_ids.includes(brief.scheduledPilotId)
+      ) : null) ?? null,
+    [savedPilotOptions, selectedStudentId, brief.scheduledPilotId]
   );
   const selectedSavedInstructor = useMemo(
-    () => savedInstructorOptions.find((person) => person.id === selectedInstructorId) ?? null,
-    [savedInstructorOptions, selectedInstructorId]
+    () => savedInstructorOptions.find((person) => person.id === selectedInstructorId) ??
+      matchSavedPersonByName(savedInstructorOptions, instructorName),
+    [savedInstructorOptions, selectedInstructorId, instructorName]
   );
   const selectedAircraftDueMeta = useMemo(
     () => getAircraftDueMeta(selectedSavedAircraft, mxNow, flightDate),
@@ -2114,6 +2240,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
       if (!flightNature) missing.push("Flight type");
       if (!studentName.trim()) missing.push("Pilot name");
       if (flightNature === "dual_training" && !instructorName.trim()) missing.push("Instructor name");
+      if (!flightRules) missing.push("Flight rules");
       if (!flightDate) missing.push("Flight date");
       if (!etd) missing.push("ETD");
       if (!eta) missing.push("ETA");
@@ -2161,6 +2288,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
     etd,
     flightDate,
     flightNature,
+    flightRules,
     instructorName,
     humanAssessment.complete,
     flightAssessment.complete,
@@ -2281,7 +2409,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
           studentName,
           instructorName,
           flightNature,
-          selectedStudentId,
+          selectedStudentId: selectedSavedStudent?.id ?? selectedStudentId,
           selectedInstructorId,
           flightRules,
           flightDate,
@@ -2384,6 +2512,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
           {recordStatus}
         </div>
       ) : null}
+      {scheduleLoading ? <p role="status" className="copy-muted">Loading scheduled flight…</p> : null}
       {selectedSavedAircraft?.source === "organization" && selectedAircraftDueMeta.dispatchBlocked ? (
         <div
           id="aircraft-dispatch-block"
@@ -2410,6 +2539,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
               stepButtonRefs.current[index] = element;
             }}
             type="button"
+            disabled={scheduleLoading}
             className={`flightbrief-step ${index === currentStep ? "active" : ""} ${index < currentStep ? "completed" : ""}`}
             onClick={() => {
               setCurrentStep(index);
@@ -2422,7 +2552,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
         ))}
       </div>
 
-      <form className="space-y-4 flightbrief-form" onSubmit={(e) => e.preventDefault()}>
+      <form className="space-y-4 flightbrief-form" inert={scheduleLoading} onSubmit={(e) => e.preventDefault()}>
           {session?.user?.id ? (
             <>
               <datalist id="flightBriefSavedPilots">
@@ -2535,6 +2665,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
                         onChange={(e) => setFlightRules(e.target.value)}
                         onBlur={close}
                       >
+                        {!flightRules ? <option value="">Select flight rules</option> : null}
                         <option value="VFR">VFR</option>
                         <option value="IFR">IFR</option>
                       </select>
@@ -2632,6 +2763,7 @@ ${aiRiskDiscussion || "AI discussion not generated"}
                 <div className="inline-label-input inline-label-input-compact">
                   <label className="label" htmlFor="flight-rules">Flight Rules:</label>
                   <select id="flight-rules" className="input-field" value={flightRules} onChange={(e) => setFlightRules(e.target.value)} title="Select flight rules">
+                    {!flightRules ? <option value="">Select flight rules</option> : null}
                     <option value="VFR">VFR</option>
                     <option value="IFR">IFR</option>
                   </select>
@@ -2672,6 +2804,16 @@ ${aiRiskDiscussion || "AI discussion not generated"}
 
               </div>
               </div>
+              {flightNature === "dual_training" && (canSaveInstructor || instructorSaveStatus) ? (
+                <div className="mt-3">
+                  {canSaveInstructor ? (
+                    <button type="button" className="secondary-button" disabled={instructorSaving} onClick={saveBriefInstructor}>
+                      {instructorSaving ? "Saving instructor…" : "Save instructor to People"}
+                    </button>
+                  ) : null}
+                  <p className="copy-muted" role="status">{instructorSaveStatus}</p>
+                </div>
+              ) : null}
             </section>
           )}
 
@@ -3406,14 +3548,14 @@ ${aiRiskDiscussion || "AI discussion not generated"}
             type="button"
             className="flightbrief-navButton primary"
             onClick={handleGenerateReport}
-            disabled={recordSaving}
+            disabled={recordSaving || scheduleLoading}
             aria-describedby={selectedAircraftDueMeta.dispatchBlocked ? "aircraft-dispatch-block" : undefined}
           >
             <span className="flightbrief-navButtonDesktop">{recordSaving ? "Finalizing..." : "Finalize & Generate Report"}</span>
             <span className="flightbrief-navButtonMobile" aria-hidden="true">✓</span>
           </button>
         ) : (
-          <button type="button" className="flightbrief-navButton primary" onClick={handleNextStep}>
+          <button type="button" className="flightbrief-navButton primary" onClick={handleNextStep} disabled={scheduleLoading}>
             <span className="flightbrief-navButtonDesktop">Next</span>
             <span className="flightbrief-navButtonMobile" aria-hidden="true">›</span>
           </button>

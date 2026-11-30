@@ -38,7 +38,7 @@ type ToolState = {
   setBriefSelectedAircraft: Setter<SelectedAircraft>;
 };
 
-const DEFAULT_BRIEF = {
+export const DEFAULT_BRIEF = {
   studentName: "",
   instructorName: "",
   selectedStudentId: "",
