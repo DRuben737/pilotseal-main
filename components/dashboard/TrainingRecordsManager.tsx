@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useAuthSession } from "@/components/auth/AuthSessionProvider";
 import { useOrganization } from "@/components/organizations/OrganizationProvider";
-import { AdminPageHeader, DetailDrawer } from "@/components/admin/AdminConsole";
+import { DetailDrawer } from "@/components/admin/AdminConsole";
 import {
   fetchOrganizationStudents,
   type OrganizationStudent,
@@ -594,7 +594,6 @@ export default function TrainingRecordsManager({
   const prefillApplied = useRef(false);
   const { session } = useAuthSession();
   const {
-    activeOrganization,
     activeOrganizationId,
     loading: organizationLoading,
   } = useOrganization();
@@ -1009,23 +1008,9 @@ export default function TrainingRecordsManager({
 
   return (
     <>
-      <main
-        className={`${styles.screenOnly} training-records-workspace w-full py-4`}
+      <section
+        className={`${styles.screenOnly} training-records-workspace w-full pb-4`}
       >
-        <AdminPageHeader
-          eyebrow={activeOrganization?.name ?? "USATS"}
-          title="Training records"
-          action={
-            <button
-              className="primary-button training-records-desktop-new-log cursor-pointer"
-              type="button"
-              disabled={!activeOrganizationId || organizationLoading}
-              onClick={startNew}
-            >
-              New log
-            </button>
-          }
-        />
         {message && !editorOpen ? (
           <p
             className="mt-4 border-l-2 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-950"
@@ -1447,7 +1432,7 @@ export default function TrainingRecordsManager({
         </DetailDrawer>
         <>
             <section
-              className={`admin-toolbar training-records-toolbar mt-4 flex flex-wrap items-center gap-2 border-b border-slate-200 py-3 ${mobileSearchOpen ? "training-records-search-active" : ""}`}
+              className={`admin-toolbar training-records-toolbar flex flex-wrap items-center gap-2 border-b border-slate-200 py-3 ${mobileSearchOpen ? "training-records-search-active" : ""}`}
             >
               <div className={styles.recordSearch}>
                 <button
@@ -1512,7 +1497,7 @@ export default function TrainingRecordsManager({
                 </select>
               </label>
               <button
-                className="primary-button training-records-mobile-new-log cursor-pointer"
+                className="primary-button training-records-new-log cursor-pointer"
                 type="button"
                 aria-label="New training log"
                 title="New training log"
@@ -1627,7 +1612,7 @@ export default function TrainingRecordsManager({
               </section>
             ) : null}
         </>
-      </main>
+      </section>
       <TrainingRecordPrint
         records={
           printStudentId && printCourseId

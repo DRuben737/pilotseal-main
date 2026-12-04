@@ -7,7 +7,6 @@ import {
   AdminDataTable,
   AdminNameList,
   AdminPagination,
-  AdminPageHeader,
   CompactButton,
   CompactToolbar,
   ConfirmDialog,
@@ -2098,7 +2097,6 @@ export default function AircraftAdminPanel() {
   return (
     <>
       <div className="grid gap-3">
-        <AdminPageHeader title="Aircraft" />
         <ManagementTabs
           id="platform-aircraft-library"
           label="Aircraft library sections"

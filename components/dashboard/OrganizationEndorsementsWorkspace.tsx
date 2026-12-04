@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminPageHeader, ManagementTabs } from "@/components/admin/AdminConsole";
+import { ManagementTabs } from "@/components/admin/AdminConsole";
 import { usePersistentDashboardView } from "@/components/admin/usePersistentDashboardView";
 import OrganizationManager from "@/components/dashboard/OrganizationManager";
 
@@ -13,7 +13,6 @@ export default function OrganizationEndorsementsWorkspace() {
 
   return (
     <div className="grid gap-3">
-      <AdminPageHeader title="Endorsements" />
       <ManagementTabs
         id="organization-endorsements"
         label="Organization endorsement sections"

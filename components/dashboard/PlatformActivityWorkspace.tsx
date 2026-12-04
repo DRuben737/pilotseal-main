@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminPageHeader, ManagementTabs } from "@/components/admin/AdminConsole";
+import { ManagementTabs } from "@/components/admin/AdminConsole";
 import { usePersistentDashboardView } from "@/components/admin/usePersistentDashboardView";
 import PlatformAccessManager from "@/components/dashboard/PlatformAccessManager";
 import AssignmentAuditLog from "@/components/dashboard/AssignmentAuditLog";
@@ -14,7 +14,6 @@ export default function PlatformActivityWorkspace() {
 
   return (
     <div className="grid gap-3">
-      <AdminPageHeader title="Activity" />
       <ManagementTabs
         id="platform-activity"
         label="Platform activity type"
@@ -22,7 +21,7 @@ export default function PlatformActivityWorkspace() {
         activeId={activeView}
         onChange={(id) => setActiveView(id as typeof activeView)}
       >
-        {activeView === "access" ? <PlatformAccessManager activityOnly embedded /> : null}
+        {activeView === "access" ? <PlatformAccessManager activityOnly /> : null}
         {activeView === "aircraft" ? <AssignmentAuditLog platform embedded /> : null}
       </ManagementTabs>
     </div>

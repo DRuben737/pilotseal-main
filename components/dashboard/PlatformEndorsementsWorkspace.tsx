@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminPageHeader, ManagementTabs } from "@/components/admin/AdminConsole";
+import { ManagementTabs } from "@/components/admin/AdminConsole";
 import { usePersistentDashboardView } from "@/components/admin/usePersistentDashboardView";
 import EndorsementTemplateAdminPanel from "@/components/dashboard/EndorsementTemplateAdminPanel";
 import LegacyEndorsementReviewPanel from "@/components/dashboard/LegacyEndorsementReviewPanel";
@@ -14,7 +14,6 @@ export default function PlatformEndorsementsWorkspace() {
 
   return (
     <div className="grid gap-3">
-      <AdminPageHeader title="Endorsements" />
       <ManagementTabs
         id="platform-endorsements"
         label="Endorsement sections"

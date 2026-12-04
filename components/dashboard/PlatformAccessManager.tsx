@@ -4,7 +4,6 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import {
   AdminDataTable,
-  AdminPageHeader,
   CompactButton,
   ConfirmDialog,
   DetailDrawer,
@@ -39,7 +38,7 @@ import { fetchCurrentProfile } from "@/lib/profile";
 type DrawerMode = "organization" | "admin" | "revoke" | "request" | null;
 type AccessTab = "requests" | "organizations" | "admins" | "audit";
 
-export default function PlatformAccessManager({ activityOnly = false, embedded = false }: { activityOnly?: boolean; embedded?: boolean }) {
+export default function PlatformAccessManager({ activityOnly = false }: { activityOnly?: boolean }) {
   const { loading: authLoading, session } = useAuthSession();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [admins, setAdmins] = useState<PlatformAdminAccount[]>([]);
@@ -207,9 +206,6 @@ export default function PlatformAccessManager({ activityOnly = false, embedded =
 
   return (
     <div className={`grid gap-3 ${activityOnly ? "activity-only-workspace" : ""}`}>
-      {!embedded ? <AdminPageHeader
-        title={activityOnly ? "Activity" : "Organizations"}
-      /> : null}
       {error ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p> : null}
       {status ? <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{status}</p> : null}
 

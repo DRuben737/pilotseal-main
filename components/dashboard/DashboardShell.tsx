@@ -723,7 +723,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 <nav className="dashboard-breadcrumbs" aria-label="Breadcrumb">
                   <span>{workspace === "platform" ? "Platform" : workspace === "organization" ? "Organization" : "Personal"}</span>
                   <span aria-hidden="true">/</span>
-                  <span>{currentPageLabel}</span>
+                  <h1 aria-current="page">{currentPageLabel}</h1>
                 </nav>
               </div>
 
