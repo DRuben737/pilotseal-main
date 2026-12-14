@@ -427,7 +427,7 @@
   .printEvaluation {
     display: grid;
     height: 1.7in;
-    grid-template-columns: 0.42in 1.9in 1fr;
+    grid-template-columns: 0.42in var(--print-score-width, 1.9in) minmax(0, 1fr);
   }
   .printModuleTitle {
     display: grid;
@@ -450,7 +450,7 @@
   .printScoreRow {
     display: grid;
     height: 0.5667in;
-    grid-template-columns: repeat(10, 1fr);
+    grid-template-columns: repeat(var(--print-score-columns, 10), minmax(0, 1fr));
   }
   .printScoreRow + .printScoreRow {
     border-top: 1px solid #111;
@@ -495,6 +495,7 @@
   }
   .printRemarks {
     overflow: hidden;
+    overflow-wrap: anywhere;
     padding: 0.07in 0.1in;
     background: repeating-linear-gradient(
       to bottom,

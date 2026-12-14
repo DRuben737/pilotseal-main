@@ -211,6 +211,14 @@ function trainingRecordHref(input: {
   return `/console/personal/training-records?${params.toString()}`;
 }
 
+function RecordActionIcon() {
+  return (
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 4H5v17h9M16 4h3v8M8 3h8v4H8zM8 11h7M8 15h4M18 15v6M15 18h6" />
+    </svg>
+  );
+}
+
 function formatTime(input: string) {
   return new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
@@ -3202,7 +3210,30 @@ export default function CfiScheduleManager() {
                     const briefHref = weekReady && !saving
                       ? flightBriefHref(entry, publishedById.get(entry.id), activeCfiId)
                       : null;
-                    const menuOpen = Boolean(briefHref && openLessonMenuId === entry.id);
+                    const recordModules = isCfiView && entry.entry_type === "lesson" &&
+                      entry.status === "scheduled" && entry.student_user_id
+                      ? (entry.training_course_modules ?? []).filter((item) => {
+                          const assigned = courseModulesById.get(item.course_module_id);
+                          return assigned?.course.organization_id === item.organization_id &&
+                            trainingCourseTrack(assigned.course) === "Flight";
+                        })
+                      : [];
+                    const recordModule = recordModules[0];
+                    const recordCourse = recordModule && courseModulesById.get(recordModule.course_module_id)?.course;
+                    const recordHref = recordModules.length === 1 && recordCourse && entry.student_user_id
+                      ? trainingRecordHref({
+                          organizationId: recordModule.organization_id,
+                          studentId: entry.student_user_id,
+                          instructorId: entry.assigned_instructor_user_id ?? entry.scheduled_by_user_id ?? userId,
+                          courseId: recordCourse.id,
+                          moduleId: recordModule.course_module_id,
+                          date,
+                          tailNumber: entry.aircraft_tail_number,
+                          aircraftType: aircraft.find((item) => item.id === entry.aircraft_id)?.model_name,
+                        })
+                      : null;
+                    const hasLessonMenu = Boolean(briefHref || recordModules.length);
+                    const menuOpen = hasLessonMenu && openLessonMenuId === entry.id;
                     const openDetail = () => {
                       if (isCfiView && entry.entry_type === "lesson" && entry.can_edit !== false) {
                         openEditLesson(entry);
@@ -3211,14 +3242,14 @@ export default function CfiScheduleManager() {
                         setDrawer("details");
                       }
                     };
-                    const entryControl = briefHref || (isCfiView && canManageEntry) || entry.is_own ? (
+                    const entryControl = hasLessonMenu || (isCfiView && canManageEntry) || entry.is_own ? (
                       <button
                         type="button"
                         className={className}
                         data-schedule-entry-id={entry.id}
                         disabled={!weekReady || saving}
-                        aria-haspopup={briefHref ? "menu" : undefined}
-                        aria-expanded={briefHref ? menuOpen && !drawer : undefined}
+                        aria-haspopup={hasLessonMenu ? "menu" : undefined}
+                        aria-expanded={hasLessonMenu ? menuOpen && !drawer : undefined}
                         aria-controls={menuOpen ? lessonMenuId : undefined}
                         draggable={canDragEntry && !saving}
                         data-drop-label={
@@ -3328,7 +3359,7 @@ export default function CfiScheduleManager() {
                             suppressEntryClick.current = false;
                             return;
                           }
-                          if (briefHref) {
+                          if (hasLessonMenu) {
                             setLessonMenu(menuOpen ? null : { entryId: entry.id, range: rangeContext, layout });
                           } else if (!isCfiView || entry.entry_type === "lesson") {
                             openDetail();
@@ -3352,7 +3383,7 @@ export default function CfiScheduleManager() {
                     return (
                       <div key={entry.id} className={styles.entryRow} ref={menuOpen ? lessonMenuRowRef : undefined}>
                         {entryControl}
-                        {menuOpen && briefHref ? (
+                        {menuOpen ? (
                           <div
                             id={lessonMenuId}
                             role="menu"
@@ -3371,19 +3402,43 @@ export default function CfiScheduleManager() {
                               } else if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
                                 event.preventDefault();
                                 const items = event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]');
-                                const index = event.key === "Home" ? 0 : event.key === "End" ? 1 : event.target === items[0] ? 1 : 0;
+                                const current = Array.from(items).findIndex((item) => item === event.target);
+                                const direction = event.key === "ArrowLeft" ? -1 : 1;
+                                const index = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + direction + items.length) % items.length;
                                 items[index]?.focus();
                               }
                             }}
                           >
-                            <Link href={briefHref} target="_blank" rel="noopener" prefetch={false}
+                            {briefHref ? <Link href={briefHref} target="_blank" rel="noopener" prefetch={false}
                               role="menuitem" aria-label="Brief (opens in a new tab)" draggable={false}
                               onClick={() => {
                                 lessonMenuRowRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
                                 setLessonMenu(null);
                               }}
-                            >Brief</Link>
+                            >Brief</Link> : null}
                             <button type="button" role="menuitem" onClick={openDetail}>Detail</button>
+                            {recordHref ? (
+                              <Link href={recordHref} target="_blank" rel="noopener" prefetch={false}
+                                role="menuitem" aria-label="Add training record (opens in a new tab)" draggable={false}
+                                data-action-label="Add training record"
+                                onClick={() => {
+                                  lessonMenuRowRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                                  setLessonMenu(null);
+                                }}
+                              >
+                                <RecordActionIcon />
+                              </Link>
+                            ) : recordModules.length > 1 ? (
+                              <button type="button" role="menuitem" aria-label="Choose a module to add a training record"
+                                data-action-label="Choose record module"
+                                onClick={() => {
+                                  setDetailEntry(entry);
+                                  setDrawer("details");
+                                }}
+                              >
+                                <RecordActionIcon />
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
@@ -3776,6 +3831,7 @@ export default function CfiScheduleManager() {
                 <div className="grid gap-2">
                   {detailEntry.training_course_modules.map((item) => {
                     const snapshot = item.module_snapshot;
+                    const recordCourse = courseModulesById.get(item.course_module_id)?.course;
                     const courseModule = snapshot?.module;
                     return (
                       <div
@@ -3791,11 +3847,8 @@ export default function CfiScheduleManager() {
                             : "Course module"}
                         </strong>
                         {isCfiView &&
-                        trainingCourseTrack(snapshot?.course ?? {
-                          stable_key: "",
-                          title: "",
-                        }) === "Flight" &&
-                        snapshot?.course.id &&
+                        recordCourse?.organization_id === item.organization_id &&
+                        trainingCourseTrack(recordCourse) === "Flight" &&
                         detailEntry.student_user_id ? (
                           <Link
                             className="mt-2 inline-flex min-h-8 items-center border border-blue-700 px-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-50"
@@ -3806,7 +3859,7 @@ export default function CfiScheduleManager() {
                                 detailEntry.assigned_instructor_user_id ??
                                 detailEntry.scheduled_by_user_id ??
                                 userId,
-                              courseId: snapshot.course.id,
+                              courseId: recordCourse.id,
                               moduleId: item.course_module_id,
                               date: localDateKey(
                                 new Date(detailEntry.start_at),

@@ -115,13 +115,19 @@
   text-decoration: none;
   cursor: pointer;
 }
-.lessonMenu > a::after {
-  content: "";
+.lessonMenu > [data-action-label] { position: relative; }
+.lessonMenu > [data-action-label] svg { transform: translateY(0.125em); }
+.lessonMenu > [data-action-label]:is(:hover, :focus-visible)::after {
+  content: attr(data-action-label);
   position: absolute;
-  inset-inline-start: 50%;
-  height: var(--ps-space-200);
-  width: 1px;
-  background: var(--ps-line);
+  inset-block-start: calc(100% + var(--ps-space-25));
+  inset-inline-end: 0;
+  padding: var(--ps-space-50);
+  background: var(--ps-surface-3);
+  border: 1px solid var(--ps-line);
+  border-radius: var(--ps-radius-sm);
+  corner-shape: squircle;
+  white-space: nowrap;
   pointer-events: none;
 }
 .lessonMenu :is(a, button):hover { background: var(--ps-surface-1); }

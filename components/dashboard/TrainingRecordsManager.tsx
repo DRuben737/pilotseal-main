@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useAuthSession } from "@/components/auth/AuthSessionProvider";
@@ -264,26 +264,30 @@ function NumericField({
 }
 
 function EvaluationGrid({ record }: { record: TrainingRecord }) {
+  const scoreableItems = record.scores.filter((item) => item.minimum_score != null);
+  const srm = scoreableItems.find((item) => /\b(?:SRM|CRM)\b/i.test(item.text));
+  const numberedItems = scoreableItems.filter((item) => item !== srm);
+  const lastPosition = Math.max(27, ...numberedItems.map((item) => item.position));
+  // Keep three rows, reserving one cell for SRM/CRM and two for Final.
+  const columns = Math.ceil((lastPosition + 3) / 3);
   const positions: Array<Array<number | string>> = [
-    Array.from({ length: 10 }, (_, index) => index + 1),
-    Array.from({ length: 10 }, (_, index) => index + 11),
+    Array.from({ length: columns }, (_, index) => index + 1),
+    Array.from({ length: columns }, (_, index) => index + columns + 1),
     [
-      ...Array.from({ length: 7 }, (_, index) => index + 21),
+      ...Array.from({ length: columns - 3 }, (_, index) => index + columns * 2 + 1),
       "SRM/CRM",
       "Final",
     ],
   ];
-  const srm = record.scores.find((score) => /SRM|CRM/i.test(score.text));
   const scoresByPosition = new Map(
-    record.scores
-      .filter(
-        (score) =>
-          score !== srm && score.minimum_score != null && score.score != null,
-      )
-      .map((score) => [score.position, score.score]),
+    numberedItems.map((item) => [item.position, item.score]),
   );
+  const gridStyle = {
+    "--print-score-columns": columns,
+    "--print-score-width": `${(columns * 0.19).toFixed(2)}in`,
+  } as CSSProperties;
   return (
-    <div className={styles.printEvaluation}>
+    <div className={styles.printEvaluation} style={gridStyle}>
       <div className={styles.printModuleTitle}>
         <span>
           Module
@@ -319,6 +323,8 @@ function EvaluationGrid({ record }: { record: TrainingRecord }) {
                         <br />
                         CRM
                       </>
+                    ) : typeof position === "number" && position > lastPosition ? (
+                      ""
                     ) : (
                       position
                     )}
@@ -594,9 +600,16 @@ export default function TrainingRecordsManager({
   const prefillApplied = useRef(false);
   const { session } = useAuthSession();
   const {
-    activeOrganizationId,
+    activeOrganizationId: selectedOrganizationId,
+    organizations,
     loading: organizationLoading,
   } = useOrganization();
+  const scheduleOrganizationId = !organizationView && searchParams.get("action") === "new"
+    ? searchParams.get("organization")
+    : null;
+  const activeOrganizationId = organizations.find(
+    (organization) => organization.id === scheduleOrganizationId,
+  )?.id ?? selectedOrganizationId;
   const [records, setRecords] = useState<TrainingRecord[]>([]);
   const [courses, setCourses] = useState<ScheduleTrainingCourse[]>([]);
   const [students, setStudents] = useState<OrganizationStudent[]>([]);
