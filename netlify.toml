@@ -2,5 +2,11 @@
   command = "npm run build"
   publish = ".next"
 
+[context.deploy-preview]
+  command = "node scripts/seed-course-e2e-server.mjs && npm run build"
+
+  [context.deploy-preview.environment]
+    COURSE_E2E_FIXTURE_RUN = "2026-12-14-course-loop"
+
 [[plugins]]
   package = "@netlify/plugin-nextjs"
