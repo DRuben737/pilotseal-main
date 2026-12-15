@@ -3,7 +3,13 @@ import { getSupabaseClient } from "@/lib/supabase";
 export type OrganizationRole = "owner" | "organization_admin" | "member" | "platform_admin";
 export type OrganizationTeachingRole = "instructor" | "student";
 export type OrganizationStudentStatus = "active" | "inactive";
-export const ORGANIZATION_PERMISSIONS = ["members", "fleet", "endorsements", "notifications", "audit"] as const;
+export const ORGANIZATION_PERMISSIONS = [
+  "members", "fleet", "endorsements", "notifications", "audit", "roles_manage",
+  "course_catalog_view", "course_catalog_manage",
+  "course_enrollment_view", "course_enrollment_manage",
+  "course_schedule_view", "course_schedule_manage",
+  "training_records_view", "training_records_manage",
+] as const;
 export type OrganizationPermission = (typeof ORGANIZATION_PERMISSIONS)[number];
 
 export type Organization = {
@@ -407,6 +413,84 @@ export type OrganizationRolePermissionSettings = {
   permissions: OrganizationPermission[];
   updated_at: string;
 };
+
+export type OrganizationCustomRole = {
+  id: string;
+  name: string;
+  description: string;
+  permissions: OrganizationPermission[];
+  system_key: "school_admin" | "dispatch" | "instructor" | "student" | "customer" | null;
+  member_count: number;
+  updated_at: string;
+};
+
+export async function fetchOrganizationCustomRoles(organizationId: string) {
+  const { data, error } = await getSupabaseClient().rpc("list_organization_roles", {
+    p_organization_id: organizationId,
+  });
+  if (error) throw error;
+  return ((data ?? []) as Array<Record<string, unknown>>).map((record) => ({
+    id: String(record.id ?? ""),
+    name: String(record.name ?? ""),
+    description: String(record.description ?? ""),
+    permissions: normalizeOrganizationPermissions(record.permissions),
+    system_key: typeof record.system_key === "string"
+      ? record.system_key as OrganizationCustomRole["system_key"]
+      : null,
+    member_count: Number(record.member_count ?? 0),
+    updated_at: String(record.updated_at ?? ""),
+  })) satisfies OrganizationCustomRole[];
+}
+
+export async function saveOrganizationCustomRole(input: {
+  organizationId: string;
+  roleId?: string;
+  name: string;
+  description: string;
+  permissions: OrganizationPermission[];
+}) {
+  const { data, error } = await getSupabaseClient().rpc("save_organization_role", {
+    p_organization_id: input.organizationId,
+    p_role_id: input.roleId || null,
+    p_name: input.name,
+    p_description: input.description,
+    p_permissions: normalizeOrganizationPermissions(input.permissions),
+  });
+  if (error) throw error;
+  return String(data ?? "");
+}
+
+export async function deleteOrganizationCustomRole(organizationId: string, roleId: string) {
+  const { error } = await getSupabaseClient().rpc("delete_organization_role", {
+    p_organization_id: organizationId,
+    p_role_id: roleId,
+  });
+  if (error) throw error;
+}
+
+export async function fetchOrganizationRoleAssignments(organizationId: string) {
+  const { data, error } = await getSupabaseClient().rpc("list_organization_role_assignments", {
+    p_organization_id: organizationId,
+  });
+  if (error) throw error;
+  return new Map(((data ?? []) as Array<Record<string, unknown>>).map((record) => [
+    String(record.user_id ?? ""),
+    typeof record.role_id === "string" ? record.role_id : "",
+  ]));
+}
+
+export async function setOrganizationMemberCustomRole(
+  organizationId: string,
+  userId: string,
+  roleId: string,
+) {
+  const { error } = await getSupabaseClient().rpc("set_organization_member_custom_role", {
+    p_organization_id: organizationId,
+    p_user_id: userId,
+    p_role_id: roleId,
+  });
+  if (error) throw error;
+}
 
 export async function fetchOrganizationRolePermissions(organizationId: string) {
   const supabase = getSupabaseClient();

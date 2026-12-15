@@ -84,6 +84,41 @@ const syntheticUsers = [
     displayName: "PilotSeal Platform Admin",
     profileRole: "admin",
   },
+  {
+    email: "dispatch@admin",
+    password: "12345678",
+    displayName: "Local Dispatch",
+    profileRole: "user",
+    organizationRoleKey: "dispatch",
+  },
+  {
+    email: "pilot@admin",
+    password: "12345678",
+    displayName: "Local Customer",
+    profileRole: "user",
+    organizationRoleKey: "customer",
+  },
+  {
+    email: "admin@admin",
+    password: "12345678",
+    displayName: "Local School Admin",
+    profileRole: "user",
+    organizationRoleKey: "school_admin",
+  },
+  {
+    email: "fi@admin",
+    password: "12345678",
+    displayName: "Local Flight Instructor",
+    profileRole: "user",
+    organizationRoleKey: "instructor",
+  },
+  {
+    email: "student@admin",
+    password: "12345678",
+    displayName: "Local Student",
+    profileRole: "user",
+    organizationRoleKey: "student",
+  },
 ];
 
 const { data: existingUsers, error: listError } =
@@ -113,17 +148,34 @@ for (const fixture of syntheticUsers) {
     });
     if (error) throw error;
     user = data.user;
+  } else {
+    const { data, error } = await admin.auth.admin.updateUserById(user.id, {
+      password: fixture.password,
+      email_confirm: true,
+      user_metadata: {
+        account_type: "personal",
+        display_name: fixture.displayName,
+        fixture: "local-only",
+      },
+      app_metadata: { fixture: "local-only" },
+    });
+    if (error) throw error;
+    user = data.user;
   }
 
   seededUsers.push({ ...fixture, id: user.id });
 }
 
 const [owner, instructor] = seededUsers;
+const fixtureByEmail = new Map(seededUsers.map((user) => [user.email, user]));
 const organizationId = "10000000-0000-4000-8000-000000000001";
 const modelId = "20000000-0000-4000-8000-000000000001";
 const aircraftId = "30000000-0000-4000-8000-000000000001";
 const instructorPersonId = "62000000-0000-4000-8000-000000000001";
 const instructorCertificateId = "62000000-0000-4000-8000-000000000002";
+const courseInstructorPersonId = "63000000-0000-4000-8000-000000000001";
+const courseInstructorCertificateId = "63000000-0000-4000-8000-000000000002";
+const courseStudentPersonId = "64000000-0000-4000-8000-000000000001";
 
 const operations = [
   admin
@@ -188,6 +240,41 @@ const dependentOperations = [
         teaching_role: "instructor",
         added_by: owner.id,
       },
+      {
+        organization_id: organizationId,
+        user_id: fixtureByEmail.get("dispatch@admin").id,
+        role: "member",
+        teaching_role: null,
+        added_by: owner.id,
+      },
+      {
+        organization_id: organizationId,
+        user_id: fixtureByEmail.get("pilot@admin").id,
+        role: "member",
+        teaching_role: null,
+        added_by: owner.id,
+      },
+      {
+        organization_id: organizationId,
+        user_id: fixtureByEmail.get("admin@admin").id,
+        role: "organization_admin",
+        teaching_role: null,
+        added_by: owner.id,
+      },
+      {
+        organization_id: organizationId,
+        user_id: fixtureByEmail.get("fi@admin").id,
+        role: "member",
+        teaching_role: "instructor",
+        added_by: owner.id,
+      },
+      {
+        organization_id: organizationId,
+        user_id: fixtureByEmail.get("student@admin").id,
+        role: "member",
+        teaching_role: "student",
+        added_by: owner.id,
+      },
     ],
     { onConflict: "organization_id,user_id" },
   ),
@@ -210,6 +297,24 @@ const dependentOperations = [
 
 for (const operation of dependentOperations) {
   const { error } = await operation;
+  if (error) throw error;
+}
+
+const { data: organizationRoles, error: organizationRolesError } = await admin
+  .from("organization_roles")
+  .select("id,system_key")
+  .eq("organization_id", organizationId);
+if (organizationRolesError) throw organizationRolesError;
+const roleIdByKey = new Map(organizationRoles.map((role) => [role.system_key, role.id]));
+for (const fixture of syntheticUsers.filter((user) => user.organizationRoleKey)) {
+  const roleId = roleIdByKey.get(fixture.organizationRoleKey);
+  const userId = fixtureByEmail.get(fixture.email)?.id;
+  if (!roleId || !userId) throw new Error(`Missing local role fixture for ${fixture.email}.`);
+  const { error } = await admin
+    .from("organization_members")
+    .update({ organization_role_id: roleId })
+    .eq("organization_id", organizationId)
+    .eq("user_id", userId);
   if (error) throw error;
 }
 
@@ -259,6 +364,56 @@ const { error: selfPersonError } = await admin
   .eq("id", instructor.id);
 if (selfPersonError) throw selfPersonError;
 
+const courseInstructor = fixtureByEmail.get("fi@admin");
+const courseStudent = fixtureByEmail.get("student@admin");
+const courseIdentityOperations = [
+  admin.from("saved_people").upsert(
+    {
+      id: courseInstructorPersonId,
+      user_id: courseInstructor.id,
+      role: "self",
+      display_name: courseInstructor.displayName,
+    },
+    { onConflict: "id" },
+  ),
+  admin.from("saved_person_certificates").upsert(
+    {
+      id: courseInstructorCertificateId,
+      user_id: courseInstructor.id,
+      person_id: courseInstructorPersonId,
+      certificate_type: "flight_instructor",
+      certificate_number: "CFI-COURSE-LOCAL",
+      ratings: ["ASEL"],
+      last_event_date: new Date().toISOString().slice(0, 10),
+    },
+    { onConflict: "id" },
+  ),
+  admin.from("saved_people").upsert(
+    {
+      id: courseStudentPersonId,
+      user_id: courseStudent.id,
+      role: "self",
+      display_name: courseStudent.displayName,
+    },
+    { onConflict: "id" },
+  ),
+];
+for (const operation of courseIdentityOperations) {
+  const { error } = await operation;
+  if (error) throw error;
+}
+
+for (const [userId, personId] of [
+  [courseInstructor.id, courseInstructorPersonId],
+  [courseStudent.id, courseStudentPersonId],
+]) {
+  const { error } = await admin
+    .from("profiles")
+    .update({ self_person_id: personId })
+    .eq("id", userId);
+  if (error) throw error;
+}
+
 const { error: preferenceError } = await admin.from("dashboard_preferences").upsert(
   {
     user_id: instructor.id,
@@ -288,5 +443,5 @@ if (usatsCourse) {
 }
 
 console.log(
-  "Seeded 3 synthetic local users, 1 organization, 1 model, and 1 aircraft.",
+  `Seeded ${seededUsers.length} synthetic local users, 1 organization, 1 model, and 1 aircraft.`,
 );

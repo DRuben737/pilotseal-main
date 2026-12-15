@@ -693,6 +693,20 @@ export async function fetchOrganizationTrainingCourses(organizationId: string) {
   });
 }
 
+export async function fetchOrganizationCourseCatalog(organizationId: string) {
+  if (!organizationId) return [] as TrainingCourse[];
+  const { data, error } = await getSupabaseClient().rpc(
+    "list_organization_course_catalog",
+    { p_organization_id: organizationId },
+  );
+  if (error) throw error;
+  if (!Array.isArray(data)) return [] as TrainingCourse[];
+  return data.flatMap((value) => {
+    const course = normalizeTrainingCourse(value);
+    return course ? [course] : [];
+  });
+}
+
 export async function fetchPlatformTrainingCourses() {
   const { data, error } = await getSupabaseClient().rpc(
     "list_platform_training_courses",

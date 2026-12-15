@@ -419,7 +419,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     organizationPermissions,
   });
   const accessibleDashboardLinks = useMemo(() => [
-    ...getDashboardLinksForWorkspace({ enabledFeatureIds, workspace: "personal" }),
+    ...getDashboardLinksForWorkspace({
+      enabledFeatureIds,
+      workspace: "personal",
+      organizationPermissions,
+    }),
     ...(canManage
       ? getDashboardLinksForWorkspace({
           enabledFeatureIds,
@@ -443,6 +447,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const lastConsoleRouteStorageKey = `pilotseal:last-console-route:${session?.user?.id ?? "anonymous"}`;
   const showOrganizationContext = !organizationsLoading && organizations.length > 1 && (
     pathname.startsWith("/console/organization")
+    || pathname.startsWith("/console/personal/courses")
     || pathname.startsWith("/console/personal/aircraft")
     || pathname.startsWith("/console/personal/flight-briefs")
     || pathname.startsWith("/console/personal/endorsements")
@@ -458,6 +463,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       if (child.organizationRequired && !organizations.length) return false;
       if (child.organizationManagerOnly && !canManageActiveOrganization) return false;
       if (child.organizationPermission && !organizationPermissions.includes(child.organizationPermission)) return false;
+      if (child.organizationPermissionAny?.length && !child.organizationPermissionAny.some((permission) => organizationPermissions.includes(permission))) return false;
       return true;
     });
   }

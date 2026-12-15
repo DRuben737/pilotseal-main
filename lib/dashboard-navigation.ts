@@ -12,6 +12,7 @@ export type DashboardNavChild = {
   organizationRequired?: boolean;
   organizationManagerOnly?: boolean;
   organizationPermission?: OrganizationPermission;
+  organizationPermissionAny?: readonly OrganizationPermission[];
 };
 
 export type DashboardNavItem = {
@@ -20,10 +21,26 @@ export type DashboardNavItem = {
   access: DashboardNavAccess;
   featureId?: "cfi_schedule";
   organizationPermission?: OrganizationPermission;
+  organizationPermissionAny?: readonly OrganizationPermission[];
   children?: readonly DashboardNavChild[];
 };
 
+function hasNavigationPermission(
+  item: Pick<DashboardNavItem, "organizationPermission" | "organizationPermissionAny">,
+  permissions: readonly OrganizationPermission[] = [],
+) {
+  if (item.organizationPermission && !permissions.includes(item.organizationPermission)) return false;
+  if (item.organizationPermissionAny?.length && !item.organizationPermissionAny.some((permission) => permissions.includes(permission))) return false;
+  return true;
+}
+
 export const dashboardPrimaryNavigation: DashboardNavItem[] = [
+  {
+    href: "/console/personal/courses",
+    label: "Courses",
+    access: "all",
+    organizationPermissionAny: ["course_catalog_view", "course_enrollment_view", "course_schedule_view"],
+  },
   {
     href: "/console/personal/schedule",
     label: "Schedule",
@@ -97,6 +114,12 @@ export const dashboardPrimaryNavigation: DashboardNavItem[] = [
 
 export const dashboardOrganizationNavigation: DashboardNavItem[] = [
   {
+    href: "/console/organization/courses",
+    label: "Courses",
+    access: "organization",
+    organizationPermissionAny: ["course_catalog_view", "course_enrollment_view", "course_schedule_view"],
+  },
+  {
     href: "/console/organization/training-guide",
     label: "Training Guide",
     access: "organization",
@@ -105,7 +128,7 @@ export const dashboardOrganizationNavigation: DashboardNavItem[] = [
     href: "/console/organization/training-records",
     label: "Training Records",
     access: "organization-manager",
-    organizationPermission: "endorsements",
+    organizationPermission: "training_records_view",
   },
   {
     href: "/console/organization/people",
@@ -118,6 +141,12 @@ export const dashboardOrganizationNavigation: DashboardNavItem[] = [
       { label: "Unassigned", value: "unassigned" },
       { label: "Invitations", value: "invitations" },
     ],
+  },
+  {
+    href: "/console/organization/roles",
+    label: "Roles & permissions",
+    access: "organization-manager",
+    organizationPermission: "roles_manage",
   },
   {
     href: "/console/organization/aircraft",
@@ -293,14 +322,14 @@ export function getDashboardLinksForWorkspace(input: {
   if (input.workspace === "organization") {
     return dashboardOrganizationNavigation.filter(
       (item) =>
-        !item.organizationPermission ||
-        input.organizationPermissions?.includes(item.organizationPermission),
+        hasNavigationPermission(item, input.organizationPermissions),
     );
   }
   if (input.workspace === "platform") return dashboardPlatformNavigation;
   return dashboardPrimaryNavigation.filter(
     (item) =>
-      !item.featureId || input.enabledFeatureIds.includes(item.featureId),
+      (!item.featureId || input.enabledFeatureIds.includes(item.featureId)) &&
+      hasNavigationPermission(item, input.organizationPermissions),
   );
 }
 
@@ -310,8 +339,8 @@ export function getOrganizationDashboardHref(
   return (
     dashboardOrganizationNavigation.find(
       (item) =>
-        item.organizationPermission &&
-        permissions.includes(item.organizationPermission),
+        hasNavigationPermission(item, permissions) &&
+        (item.organizationPermission || item.organizationPermissionAny?.length),
     )?.href ?? "/console/organization/aircraft"
   );
 }
