@@ -28,14 +28,14 @@ The FAA requires **recent experience**, not just initial qualification.
 ## Core Logic
 
 ### 1. Recent experience is mandatory
-The regulation states:
+Under [14 CFR § 61.217](https://www.ecfr.gov/current/title-14/section-61.217), a ground instructor must be able to show that at least one of these occurred in the **preceding 12 calendar months**:
 
-A ground instructor may not perform duties unless, within the past 12 months:
+- **(a)** Provided qualifying training as a ground instructor.
+- **(b)** Provided qualifying ground or flight training as a flight instructor.
+- **(c)** Completed an approved flight instructor refresher course (FIRC) and received its graduation certificate.
+- **(d)** Received an endorsement from an authorized instructor certifying demonstrated knowledge in the applicable subject areas under § 61.213(a)(3) and (a)(4).
 
-- Has served at least 3 months as a ground instructor, **or**  
-- Has received an endorsement confirming proficiency  
-
-👉 This requirement applies to **all** ground instructors
+There is no three-month teaching requirement in the current rule.
 
 ---
 
@@ -50,13 +50,10 @@ FAA answer:
 
 ---
 
-### 3. “New instructor” is not an exception
-Even for a newly issued certificate:
+### 3. When a new BGI needs an endorsement
+If you just earned your BGI and do not meet any of **(a)–(c)**, you need the **§ 61.217(d)** endorsement before exercising ground instructor privileges. If you already meet one of those other paths, you do not need a separate endorsement under (d). There is no grace period for a newly issued certificate.
 
-- The instructor still does not meet §61.217(a)  
-- Therefore must meet §61.217(b) before instructing  
-
-👉 There is no “grace period” for new instructors  
+The FAA’s May 2009 Metzinger letter addressed initial certification under the previous version of the rule. The FAA removed the three-month wording effective October 20, 2009.
 
 ---
 
@@ -73,7 +70,7 @@ The FAA clarifies:
 - ❌ “Passing the FOI and knowledge tests is enough”  
 - ❌ “A new certificate automatically proves proficiency”  
 
-👉 The rule is based on **recent activity or endorsement**, not exams
+👉 The rule is based on **one of the four recency paths**, not the initial knowledge tests alone
 
 ---
 
@@ -82,5 +79,7 @@ The FAA clarifies:
 
 ---
 
-## Reference
+## References
+- [14 CFR § 61.217 — Recent experience requirements](https://www.ecfr.gov/current/title-14/section-61.217)
+- [FAA final rule — 74 FR 42500, discussion item 77](https://www.govinfo.gov/content/pkg/FR-2009-08-21/html/E9-19353.htm)
 - [Legal Interpretations - Metzinger_2009_Legal_Interpretation.pdf](https://drs.faa.gov/browse/excelExternalWindow/FAA000000000LEGALINTPR2009050PDF.0001)
