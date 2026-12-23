@@ -3,7 +3,7 @@ import CopyTemplateButton from '@/components/endorsements/CopyTemplateButton';
 
 export const metadata = {
   title: 'Solo Cross-Country Endorsement | FAA § 61.93 | PilotSeal',
-  description: 'Solo cross-country training endorsement template. FAA § 61.93 wording with certify student proficiency for solo cross-country flight.',
+  description: 'Solo cross-country training and proficiency endorsement template (AC 61-65K A.9; 14 CFR § 61.93(c)(1) and (2)).',
 };
 
 export default function SoloCrossCountryPage() {
@@ -23,7 +23,7 @@ Date: [Date]
               Solo Cross-Country Endorsement
             </h1>
             <p className="copy-muted mt-3 max-w-2xl leading-7">
-              This is the FAA required logbook endorsement under 14 CFR § 61.93 that certifies a student pilot has completed cross-country training and is proficient for solo cross-country flight.
+              This training and proficiency endorsement (AC 61-65K A.9) documents a student pilot&apos;s completion of required cross-country training and demonstrated proficiency for a specific aircraft category and make/model under 14 CFR § 61.93(c)(1) and (2). It is not, by itself, approval for a specific flight.
             </p>
           </div>
         </section>
@@ -59,10 +59,16 @@ Date: [Date]
             <h2 className="section-title text-2xl font-semibold mb-4">When You Need This Endorsement</h2>
             <div className="space-y-4">
               <p className="copy-muted leading-7">
-                The solo cross-country endorsement certifies that the student pilot has completed the required cross-country training and is proficient to conduct solo cross-country flights. This is required before the student can fly solo more than 50 nautical miles from the home airport.
+                Under § 61.93(a), except as provided in paragraph (b), a student pilot must meet the applicable cross-country requirements before a solo cross-country flight, a solo flight more than 25 NM from the departure airport, or a solo landing at another location.
               </p>
               <p className="copy-muted leading-7">
-                Verify the student has completed cross-country training per 14 CFR § 61.93(b), understands navigation, fuel management, and airspace rules. Include the specific aircraft category/class.
+                Before signing A.9, the authorized instructor must confirm completion of the applicable cross-country training and demonstrated proficiency. Identify the aircraft category and specific make/model. The student also needs a current solo endorsement for that make/model under § 61.87.
+              </p>
+              <p className="copy-muted leading-7">
+                For each solo cross-country flight, an authorized instructor must also review the student&apos;s planning and preparation and issue the separate flight-specific endorsement under § 61.93(c)(3) (AC 61-65K A.10), subject to the exception below. The instructor must satisfy the requirements in § 61.93(d).
+              </p>
+              <p className="copy-muted leading-7">
+                Section 61.93(b)(2) (A.11) permits repeated flights on an endorsed route to an airport within 50 NM of departure without a new endorsement for every flight, provided all conditions are met. The general cross-country endorsement and current solo endorsement are still required. Section 61.93(b)(1) (A.8) separately permits endorsed takeoff and landing practice at another airport within 25 NM of the airport where the student normally receives training when its conditions are met.
               </p>
             </div>
           </div>
@@ -74,12 +80,16 @@ Date: [Date]
             <h2 className="section-title text-2xl font-semibold mb-6">FAA Reference</h2>
             <ul className="space-y-4">
               <li className="reference-item">
-                <p className="font-semibold text-[var(--foreground)]">14 CFR § 61.93(b)(1)</p>
-                <p className="copy-muted text-sm mt-1">Solo cross-country training requirements and proficiency endorsement criteria.</p>
+                <p className="font-semibold text-[var(--foreground)]">
+                  <a href="https://www.ecfr.gov/current/title-14/section-61.93" className="link-accent hover:underline">14 CFR § 61.93</a>
+                </p>
+                <p className="copy-muted text-sm mt-1">Paragraph (c)(1) and (2): category and make/model endorsements; (c)(3) and (d): flight-specific approval and instructor responsibilities; (b): limited exceptions.</p>
               </li>
               <li className="reference-item">
-                <p className="font-semibold text-[var(--foreground)]">AC 61-65K</p>
-                <p className="copy-muted text-sm mt-1">Advisory Circular with solo cross-country endorsement templates.</p>
+                <p className="font-semibold text-[var(--foreground)]">
+                  <a href="https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-65K.pdf#page=41" className="link-accent hover:underline">AC 61-65K</a>
+                </p>
+                <p className="copy-muted text-sm mt-1">Appendix A.8 through A.11: nearby airport practice, cross-country proficiency, individual flight planning, and repeated-route endorsements.</p>
               </li>
             </ul>
           </div>
@@ -116,7 +126,7 @@ Date: [Date]
               Generate This Endorsement Instantly
             </h2>
             <p className="copy-muted mb-6 leading-7">
-              PilotSeal verifies the student is current and ready per 14 CFR § 61.93, includes all required identifiers, and ensures consistent formatting.
+              PilotSeal helps instructors prepare and format endorsement wording. The authorized instructor must verify the student&apos;s training, proficiency, current endorsements, and applicable flight requirements before signing.
             </p>
             <Link
               href="/tools/endorsement-generator?type=solo-cross-country"
